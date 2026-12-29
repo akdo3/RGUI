@@ -242,7 +242,6 @@ export type UnlockOptions = {
 	pill: boolean?,
 	name: string?,
 	theme: (string | Theme)?,
-	strings: { [string]: string }?,
 	language: string?,
 	sound: boolean?,
 	scale: number?,
@@ -253,21 +252,12 @@ export type WindowOptions = {
 	size: Vector2?,
 	key: Key?,
 	gamepad: Enum.KeyCode?,
-	pill: boolean?,
 	modal: boolean?,
-	animate: boolean?,
-	hidden: boolean?,
 	scale: number?,
 	font: string?,
 	theme: (string | Theme)?,
-	strings: { [string]: string }?,
 	language: string?,
 	direction: string?,
-	settings: boolean?,
-	closable: boolean?,
-	confirmClose: boolean?,
-	user: boolean?,
-	toasts: string?,
 	floating: boolean?,
 	sound: boolean?,
 	volume: number?,
@@ -321,7 +311,6 @@ export type Window = {
 	track: (self: Window, item: any) -> any,
 	sfx: (self: Window, name: string, pitch: number?) -> (),
 	close: (self: Window) -> (),
-	destroy: (self: Window) -> (),
 }
 
 local player = Players.LocalPlayer
@@ -678,8 +667,8 @@ local ALLOWED: any = {
 	label = "rich",
 	note = "kind",
 	custom = "name height",
-	window = "name save hidden size key gamepad pill modal animate scale font theme strings language direction settings closable confirmClose user toasts floating sound volume sounds pass closed expired",
-	unlock = "check keys hashes exact pattern link links note reason remember attempts cooldown pill name theme strings language sound scale",
+	window = "name save size key gamepad modal scale font theme language direction floating sound volume sounds pass closed expired",
+	unlock = "check keys hashes exact pattern link links note reason remember attempts cooldown pill name theme language sound scale",
 }
 for kind, names in ALLOWED do
 	ALLOWED[kind] = string.split(names, " ")
@@ -1320,7 +1309,6 @@ function Core.start(class, title, options, prefs)
 		prefs = prefs,
 		custom = type(theme) == "table" and theme or nil,
 		cues = cues,
-		words = options.strings or {},
 		language = options.language,
 		faces = {
 			regular = Font.new(family),
@@ -1329,7 +1317,6 @@ function Core.start(class, title, options, prefs)
 			icon = Font.new(GLYPHS),
 			solid = Font.new(GLYPHS, Enum.FontWeight.Bold),
 		},
-		allowMotion = options.animate ~= false,
 		baseScale = finite(options.scale, GuiService.ViewportDisplaySize == Enum.DisplaySize.Large and 1.35 or 1),
 		scale = 1,
 		rtl = false,
@@ -1394,7 +1381,7 @@ function Core:speak(content)
 	local index, words = table.find(LANGUAGES, wanted) :: number, WORDS[wanted] or {}
 	local strings: any = {}
 	for key, row in STRINGS do
-		strings[key] = self.words[key] or words[row[1]] or row[index] or row[1]
+		strings[key] = words[row[1]] or row[index] or row[1]
 	end
 	self.strings, self.dictionary = strings, words
 	return LEFTWARD[wanted] == true
@@ -1471,7 +1458,7 @@ function Core:absorb(saved)
 end
 
 function Core:retime()
-	self.animate = self.allowMotion and not GuiService.ReducedMotionEnabled
+	self.animate = not GuiService.ReducedMotionEnabled
 end
 
 function Core:awake()
@@ -2322,6 +2309,12 @@ function Core:grab(object, begin)
 			end),
 		}
 	end)
+end
+
+function Core:over(object, input)
+	if not object or not object.Visible then return false end
+	local at = flat(input.Position) - object.AbsolutePosition
+	return at.X >= 0 and at.Y >= 0 and at.X <= object.AbsoluteSize.X and at.Y <= object.AbsoluteSize.Y
 end
 
 function Core:release()
@@ -3189,7 +3182,7 @@ function Window:build()
 	local strip = self.item + 8
 	local top = compact and HEADER + strip or HEADER
 	self.left, self.top = left, top
-	self.margin = if compact and self.showUser then 54 else 48
+	self.margin = if compact then 54 else 48
 
 	self.rim = self:click(self.screen, { Raw = true, Selectable = false, Visible = false })
 	self:edges(self.rim)
@@ -3226,7 +3219,7 @@ function Window:build()
 		Active = true,
 	})
 
-	if not compact or not self.showUser then
+	if not compact then
 		self:new("Frame", self.header, {
 			AnchorPoint = MIDDLE,
 			Position = dim(0, 30, 0.5, 0),
@@ -3249,20 +3242,18 @@ function Window:build()
 	})
 
 	self.actions = 0
-	if self.closable then
-		self:action("x", "close", function()
-			self:quit()
-		end)
-	end
+	self:action("x", "close", function()
+		self:quit()
+	end)
+
 	self:action("minus", "hide", function()
 		self:show(false)
 	end)
 
-	if self.configurable then
-		self.gear, self.gearMark = self:action("gear", "settings", function()
-			self:configure()
-		end)
-	end
+	self.gear, self.gearMark = self:action("gear", "settings", function()
+		self:configure()
+	end)
+
 	self:buildSearch(compact)
 
 	self.nav, self.rail = self:scroller(self.main, {
@@ -3306,10 +3297,7 @@ function Window:build()
 	})
 	self.finder = nil
 
-	self.user = nil
-	if self.showUser then
-		self:buildUser()
-	end
+	self:buildUser()
 	self:buildGrip()
 	self:buildDock()
 	self:movable(self.header, "spot", function()
@@ -3484,7 +3472,7 @@ function Window:buildUser()
 		Corner = 8,
 	}
 
-	local user = self.configurable and self:click(self.main, props) or self:new("Frame", self.main, props)
+	local user = self:click(self.main, props)
 	self.user, self.userLine = user, nil
 	self:new("ImageLabel", user, {
 		AnchorPoint = MIDDLE,
@@ -3514,14 +3502,11 @@ function Window:buildUser()
 		})
 		self:drawUser()
 	end
-
-	if self.configurable then
-		self:react(user, 1, 0.5, 0.2)
-		self:tap(user, function()
-			self:sfx("press")
-			self:configure()
-		end)
-	end
+	self:react(user, 1, 0.5, 0.2)
+	self:tap(user, function()
+		self:sfx("press")
+		self:configure()
+	end)
 end
 
 function Window:drawUser()
@@ -4185,7 +4170,7 @@ function Window:silent()
 end
 
 function Window:docked()
-	return self.useDock and not self:silent()
+	return not self:silent()
 end
 
 function Window:show(state)
@@ -4267,11 +4252,6 @@ function Window:quit()
 		self:close()
 	end
 
-	if not loose and not self.confirmClose then
-		leave()
-		return
-	end
-
 	local buttons = {
 		{ text = strings.cancel },
 		{ text = strings.close, kind = not loose and "danger" or nil, callback = leave },
@@ -4294,7 +4274,7 @@ function Window:close()
 	if self.leaving or self.dead then return end
 	self.leaving = true
 	if not self.launched then
-		self:destroy()
+		self:unload()
 		return
 	end
 	self:release()
@@ -4303,7 +4283,7 @@ function Window:close()
 	self.rim.Visible = false
 	self:refloat()
 	self:present(self.visible and self.main or self.dock, false, function()
-		self:destroy()
+		self:unload()
 	end)
 end
 
@@ -4521,9 +4501,7 @@ function Window:free(at, size, skip, clear)
 	for _, tile in self.tiles do
 		if tile ~= skip and not apart(tile.spot, tile.area, 6) then return false end
 	end
-	if self.useDock and not apart(self.mooring, self.dock.AbsoluteSize, 6) then
-		return false
-	end
+	if not apart(self.mooring, self.dock.AbsoluteSize, 6) then return false end
 	if clear then
 		local main, area, shift =
 			self.main.Position, self.main.Size, GuiService:GetInsetArea(Enum.ScreenInsets.None).Min
@@ -4769,13 +4747,12 @@ end
 
 function Window:placeToasts()
 	local screen = self.screen.AbsoluteSize
-	local bottom = self.toastPlace == "bottom"
-	if self.touch and not bottom then
+	if self.touch then
 		self:crownToasts()
 		return
 	end
 
-	local top, band = self.toastPlace == "top", math.min(self:px(320), screen.X - 24)
+	local band = math.min(self:px(320), screen.X - 24)
 	if self.visible and self.main then
 		local low = self.main.Position.X.Offset
 		local high = low + self.main.Size.X.Offset
@@ -4787,9 +4764,9 @@ function Window:placeToasts()
 	self.toastArea.AnchorPoint = vec(x, 0)
 	self.toastArea.Position = dim(x, self.rtl and 12 or -12, 0, 12)
 	self.toastArea.Size = dim(0, math.floor(band), 1, -24)
-	self.toastList.VerticalAlignment = top and Enum.VerticalAlignment.Top or Enum.VerticalAlignment.Bottom
+	self.toastList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	self.toastLimit = math.clamp(screen.Y // self:px(110), 1, 4)
-	self.more.LayoutOrder = top and 1e6 or -1
+	self.more.LayoutOrder = -1
 end
 
 function Window:crownToasts()
@@ -4852,7 +4829,7 @@ function Window:notify(title, message, seconds, kind, actions)
 	end
 
 	lasting(seconds)
-	if not self.dead and not self.visible and self.launched and self.useDock then
+	if not self.dead and not self.visible and self.launched then
 		self.unread += 1
 		self.alerts.Text = tostring(math.min(self.unread, 99))
 		self.alerts.Visible = true
@@ -5161,7 +5138,7 @@ function Window:preference(key, value)
 		return self
 	elseif key == "key" then
 		value = chord(value)
-		if value or self.useDock and not prefs.stealth then
+		if value or not prefs.stealth then
 			self.key = value
 			self.store:prefer(key, value or "")
 		else
@@ -5238,7 +5215,7 @@ function Window:adopt(saved)
 	self:absorb(saved)
 	if type(saved.key) == "string" then
 		local key = chord(saved.key)
-		if key or saved.key == "" and self.useDock and not prefs.stealth then
+		if key or saved.key == "" and not prefs.stealth then
 			self.key = key
 		end
 	end
@@ -5930,7 +5907,7 @@ function Window:touched()
 	end)
 end
 
-function Window:destroy()
+function Window:unload()
 	if self.dead then return end
 	self:letgo()
 	if self.store.timer then
@@ -6310,7 +6287,7 @@ function Window:listen()
 		end)
 	end
 	self:connect(self.screen.Destroying, function()
-		self:destroy()
+		self:unload()
 	end)
 
 	ContextActionService:BindActionAtPriority(self.sink, function()
@@ -6327,9 +6304,7 @@ function Window:launch()
 	if self.dead then return end
 	self:tongue()
 	self.launched = true
-	if self.configurable then
-		self:buildSettings()
-	end
+	self:buildSettings()
 	if self.active == self.config and self.tabs[1] ~= self.config then
 		self.active = self.tabs[1]
 	end
@@ -6777,6 +6752,7 @@ function Container:element(kind, text, options, host)
 		needs = options.needs,
 		action = options.callback,
 		persist = options.save ~= false,
+		unsaved = options.save == false,
 		visible = options.hidden ~= true,
 		userLocked = options.locked == true,
 		pinned = options.float == true,
@@ -7401,7 +7377,7 @@ function Element:on(callback)
 end
 
 function Element:reset()
-	if self.write and self.persist or self.window.config == self.root then
+	if self.write and (self.persist or self.unsaved) or self.window.config == self.root then
 		self:set(copy(self.initial))
 	end
 	return self
@@ -8273,7 +8249,7 @@ function Container:slider(text, ...)
 		end
 
 		window:grab(hit, function(input)
-			if element:blocked() then return nil end
+			if element:blocked() or window:over(ui.restore, input) then return nil end
 			local origin = flat(input.Position)
 			local fingers = input.UserInputType == INPUT.Touch
 			local before = copy(element.value)
@@ -9547,7 +9523,9 @@ function Container:keybind(text, ...)
 		window:tap(face, element.activate)
 		if not keys then
 			window:grab(face, function(input)
-				if element.mode ~= "hold" or element:blocked() then return nil end
+				if element.mode ~= "hold" or element:blocked() or window:over(ui.restore, input) then
+					return nil
+				end
 				local from, held = flat(input.Position), true
 				task.delay(0.15, function()
 					if held and (flat(input.Position) - from).Magnitude < 10 then
@@ -9631,7 +9609,7 @@ function Container:color(text, ...)
 	end
 
 	element.reset = function()
-		if element.persist or window.config == element.root then
+		if element.persist or element.unsaved or window.config == element.root then
 			return element:set(`{hex(element.initial)}/{math.round(firstAlpha * 100)}`)
 		end
 		return element
@@ -10088,6 +10066,7 @@ function Container:custom(builder, options)
 		end
 	end
 	element.persist = element.persist and element.id ~= nil and api.get ~= nil and api.set ~= nil
+	element.unsaved = element.unsaved and api.get ~= nil
 	if api.get then
 		element.initial = copy(api.get())
 	end
@@ -10444,7 +10423,7 @@ for _, row in STRINGS do
 	BLANKS[row[1]] = inside ~= "" and inside or nil
 end
 
-local UI = { themes = THEMES, version = "3.2.2" }
+local UI = { themes = THEMES, version = "3.3.0" }
 
 function UI.hash(key: string, exact: boolean?): string
 	return hash(clean(key, { exact = exact }))
@@ -10676,11 +10655,6 @@ function UI.window(title, options)
 	local key = chord(options.key) or "RightControl"
 	merge(self, {
 		modal = options.modal ~= false,
-		closable = options.closable ~= false,
-		confirmClose = options.confirmClose ~= false,
-		configurable = options.settings ~= false,
-		showUser = options.user ~= false,
-		toastPlace = options.toasts,
 		direction = options.direction,
 		closed = options.closed,
 		expired = options.expired,
@@ -10694,8 +10668,6 @@ function UI.window(title, options)
 		factory = table.clone(self.prefs),
 		key = key,
 		gamepadKey = options.gamepad or KEY.ButtonR3,
-		useDock = options.pill ~= false,
-		startHidden = options.hidden == true,
 		sink = HttpService:GenerateGUID(false),
 		spot = MIDDLE,
 		berth = vec(0.5, 0),
@@ -10725,7 +10697,7 @@ function UI.window(title, options)
 	})
 
 	self.shut = function()
-		self:destroy()
+		self:unload()
 	end
 
 	registry.close[name] = self.shut
