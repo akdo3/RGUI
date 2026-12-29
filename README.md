@@ -1,4 +1,4 @@
-# UI — a Roblox interface library
+# UI — a Roblox interface library (version 3.3.0)
 
 A single `ModuleScript` that builds a complete interface from a `LocalScript`, on PC, phone, tablet and gamepad. No `ServerScript` is needed.
 
@@ -123,21 +123,12 @@ local window = UI.window("Title", {
 | `size` | `Vector2` (660×460, or 580×340 on short screens) | Starting size before the interface scale. Minimum 380×280. |
 | `key` | `KeyCode` or `"Ctrl+M"` (`RightControl`) | Shows and hides the window. |
 | `gamepad` | `KeyCode` (`ButtonR3`) | The same, from a gamepad. |
-| `pill` | boolean (`true`) | The small button shown while the window is hidden. |
 | `modal` | boolean (`true`) | Frees the mouse in first person. |
-| `animate` | boolean (`true`) | Animations. Roblox "Reduced Motion" also turns them off. |
-| `hidden` | boolean (`false`) | Starts hidden. |
 | `scale` | number (1, or 1.35 on large displays) | Multiplies the size of the whole interface. |
 | `font` | font family asset (`BuilderSans`) | The interface font. |
 | `theme` | `"dark"`, `"light"` or a color table | See [themes](#11-themes-sizes-and-player-preferences). |
 | `language` | `"en"`, `"es"`... (the player's language) | See [languages](#12-languages). |
 | `direction` | `"ltr"` or `"rtl"` (from the language) | Forces the layout direction. |
-| `strings` | table | Changes the library's own texts. |
-| `settings` | boolean (`true`) | The built-in settings page. |
-| `closable` | boolean (`true`) | The ✕ button. |
-| `confirmClose` | boolean (`true`) | Asks before closing. |
-| `user` | boolean (`true`) | The player's picture and name. Pressing it opens settings. |
-| `toasts` | `"top"` or `"bottom"` | Where notifications appear. Default: bottom corner with a mouse, top on touch. |
 | `floating` | boolean (`true`) | Floating buttons (touch devices). |
 | `sound` | boolean (`true`) | Sounds. |
 | `volume` | 0 to 1 (0.6) | Sound volume. |
@@ -169,13 +160,13 @@ window:configure()
 window:binds(true)
 window:sfx("success")
 window:close()
-window:destroy()
 ```
 
 - `show()` without an argument toggles.
 - `on` accepts `"opened"`, `"hidden"`, `"tab"` and `"closed"`, and returns a function that unsubscribes.
 - `configure()` opens or leaves the settings page. `binds(true)` shows the list of shortcuts.
-- `close()` closes with an animation, `destroy()` at once.
+- `close()` closes the window for good, with an animation. It does not ask first.
+- To start hidden, call `window:show(false)` right after creating the window.
 
 **Cleanup:** give any connection, instance, thread or function to `window:track` and it is cleaned up with the window:
 
@@ -241,7 +232,7 @@ Every `icon` value accepts:
 | `tip` | A tooltip on hover or long press. |
 | `icon` | An icon (for buttons and floating buttons). |
 | `needs` | [Keeps it locked until a condition is met](#7-locks-and-dependencies). |
-| `save` | `false` stops its value being saved. |
+| `save` | `false` stops its value being saved. The ↺ button and reset still work. |
 | `run` | `true` runs the callback with the default value at start. |
 | `float` | `true` starts as a floating button, `false` forbids it (buttons, toggles, keybinds). |
 | `hidden` | Starts hidden. |
@@ -822,8 +813,7 @@ UI.translate("de", "Deutsch", {
 - A language code is two lowercase letters. `fa`, `he` and `ur` turn right-to-left automatically.
 - `UI.words()` returns all the library's texts so you can translate them.
 
-To change a library text in one window only: `strings = { settings = "Options", yes = "OK" }`.
-Common keys: `search`, `yes`, `cancel`, `close`, `settings`, `none`, `sure`, `unlockText`, `getKey`, `continue`.
+To change one of the library's own texts, translate it from English: `UI.translate("en", { ["Settings"] = "Options" })`.
 
 ---
 
@@ -886,7 +876,7 @@ UI.unlock("D", { check = "https://example.com/verify" })
 | `attempts` | 5 | Tries before a wait. |
 | `cooldown` | 30 | Wait in seconds; doubles on repeats. |
 | `pill` | `false` | ✕ shrinks the screen to a button instead of cancelling. |
-| `name`, `theme`, `strings`, `language`, `sound`, `scale` | | As for the window. |
+| `name`, `theme`, `language`, `sound`, `scale` | | As for the window. |
 
 ### The pass
 
@@ -1042,7 +1032,7 @@ UI.words()                         -> { string }
 UI.hash(key, exact?)               -> string
 UI.themes, UI.version
 
-Window:  tab group show ready on configure binds sfx track close destroy
+Window:  tab group show ready on configure binds sfx track close
          notify dialog confirm prompt choose
          theme preference get values load reset watch store
 
